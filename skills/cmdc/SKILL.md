@@ -5,7 +5,7 @@ description: "Delegate well-scoped sub-tasks (single-file edits, tests, type hin
 
 # cmdc: Command Code CLI as an external subagent
 
-Hand bounded work to the [Command Code](https://commandcode.ai) CLI (`cmd`) in headless mode. The reasoning, file reads and tool calls happen on Command Code's models and quota. You only read back one compact JSON summary per task, so the main model spends far fewer tokens, and independent tasks can run in parallel.
+Hand bounded work to the [Command Code](https://commandcode.ai) CLI (`cmd`) in headless mode. The reasoning, file reads and tool calls happen on Command Code's models and quota. While running, the wrapper streams concise tool-call progress lines to stderr, and on completion prints a clean plain-text summary (no noisy JSON braces by default), so the main model spends far fewer tokens and independent tasks can run in parallel.
 
 ## When to use
 
@@ -33,6 +33,8 @@ python3 <skill_dir>/scripts/cmd_agent.py run \
   [--model <name>] [--readonly] [--max-turns 15] [--timeout 600]
 ```
 
+For multi-line or complex prompts, prefer writing the prompt to a scratch file and passing `--prompt-file /abs/path/to/prompt.txt` instead of `--prompt "..."` so shell commands stay clean and prefix-matchable.
+
 `--readonly` omits `--yolo`, for search/analysis tasks. Write tasks run with `--yolo` (no permission prompts), so only point `--cwd` at the user's project or a scratch directory, never `/` or `$HOME`.
 
 ### Parallel batch
@@ -52,9 +54,10 @@ python3 <skill_dir>/scripts/cmd_agent.py batch --tasks /abs/tasks.json --concurr
 
 Or start several `run` commands as separate background jobs.
 
-### Output
+### Output & live progress
 
-One compact JSON object per task: `ok`, `session_id`, `final_text`, `files_touched`, `tools` (call counts), `usage` (tokens), `duration_ms`, `error`, and `log` (full NDJSON event stream in `/tmp/cmdc-logs/`; open it only when debugging). Batch mode prints a JSON array, then `{"total","ok","failed","wall_ms"}`.
+- **Live progress (`stderr`)**: streams one-line progress updates in real time as `cmd` executes (`started (model: ...)`, `turn N -> tool (target)`, `MCP server.action`, `done in ...s`). Pass `--quiet` to suppress.
+- **Final report (`stdout`)**: concise plain-text summary by default — status, model, duration, `session` ID, tools used, files touched, token usage, full NDJSON `log` path (in `/tmp/cmdc-logs/`; open only when debugging), and the subagent's final summary. Batch mode prints overall counts + wall time followed by one section per task. Pass `--format json` if a script needs machine-readable JSON.
 
 ### Rules that matter
 

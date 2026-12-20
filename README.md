@@ -1,12 +1,12 @@
 # cmdc: use Command Code CLI as a cheap, parallel subagent
 
-An [Agent Skill](https://agentskills.io) that lets your main coding agent (Antigravity, Claude Code, Codex, Cursor, ...) hand bounded tasks to the [Command Code](https://commandcode.ai) CLI (`cmd`) running headless. The subagent's reasoning, file reads and tool calls run on Command Code's models and quota. The main model reads back **one compact JSON summary per task**, so you spend far fewer tokens, and independent tasks run **in parallel**.
+An [Agent Skill](https://agentskills.io) that lets your main coding agent (Antigravity, Claude Code, Codex, Cursor, ...) hand bounded tasks to the [Command Code](https://commandcode.ai) CLI (`cmd`) running headless. The subagent's reasoning, file reads and tool calls run on Command Code's models and quota. While running, the wrapper streams one-line tool-call progress to `stderr`, and on completion returns **a clean plain-text summary per task** (designed for LLMs to read with minimal token overhead), while independent tasks run **in parallel**.
 
 It also ships a **live "which model should I use?" mode**: it pulls the current Command Code Go-plan model list and Artificial Analysis data, then computes a cost vs. intelligence Pareto frontier for you. Nothing is hard-coded, so it stays correct while models and prices change every week.
 
 ## Features
 
-- **Headless delegation** through `cmd -p --output-format json`, with a wrapper that parses the event stream into a small summary (`ok`, `final_text`, `files_touched`, tool counts, token usage, duration, session id, log path).
+- **Headless delegation** through `cmd -p --output-format json`, with a wrapper that streams live tool/MCP progress (`stderr`) and prints a clean LLM-friendly plain-text summary (`stdout`, or `--format json` if needed).
 - **Parallel batches** (`batch --tasks tasks.json --concurrency N`) with per-task model, timeout and working directory.
 - **Session continuation** via `--resume <session_id>` (safe for parallel runs, unlike `-c`).
 - **Read-only mode** for search and analysis tasks.
@@ -71,13 +71,22 @@ python3 skills/cmdc/scripts/cmd_agent.py run --cwd /abs/repo --resume <session_i
   --prompt "Also handle the empty-input case."
 ```
 
-Example output (one line per task):
+Example output (live progress on `stderr` + concise plain-text report on `stdout`):
 
-```json
-{"id": "prime", "ok": true, "exit_code": 0, "session_id": "0b41dea4-...", "model": "deepseek/deepseek-v4.1-flash",
- "final_text": "Created is_prime.py; running it prints True.", "tools": {"write_file": 1, "shell_command": 1},
- "files_touched": ["/abs/repo/is_prime.py"], "usage": {"inputTokens": 64504, "outputTokens": 423, ...},
- "duration_ms": 9895, "log": "/tmp/cmdc-logs/prime-99098.ndjson"}
+```text
+[cmdc:prime] started (model: deepseek/deepseek-v4.1-flash)
+[cmdc:prime] turn 1 -> read_directory (/abs/repo)
+[cmdc:prime] turn 2 -> write_file (/abs/repo/is_prime.py)
+[cmdc:prime] turn 3 -> shell_command (python3 is_prime.py)
+[cmdc:prime] done in 9.9s
+
+[prime] OK | model: deepseek/deepseek-v4.1-flash | 9.9s | session: 0b41dea4-...
+Tools: read_directory x1, write_file x1, shell_command x1
+Files touched: /abs/repo/is_prime.py
+Tokens: 64,504 input (52,224 cached), 423 output
+Log: /tmp/cmdc-logs/prime-99098.ndjson
+
+Created `is_prime.py`; running it prints `True`.
 ```
 
 In a real test, two independent tasks (9.9 s and 27.2 s on their own) finished in 28.0 s wall-clock when run as one batch.
